@@ -1,18 +1,22 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import type { PortfolioResponse, PortfolioRow, SectorSummary } from "@/lib/types";
+import type {
+  PortfolioResponse,
+  PortfolioRow,
+  SectorSummary,
+} from "@/lib/types";
 
 const refreshSeconds = 15;
 
 const moneyFormatter = new Intl.NumberFormat("en-IN", {
   style: "currency",
   currency: "INR",
-  maximumFractionDigits: 0
+  maximumFractionDigits: 0,
 });
 
 const numberFormatter = new Intl.NumberFormat("en-IN", {
-  maximumFractionDigits: 2
+  maximumFractionDigits: 2,
 });
 
 function formatMoney(value: number) {
@@ -27,19 +31,38 @@ function GainLoss({ value }: { value: number }) {
   const isGain = value >= 0;
 
   return (
-    <span className={isGain ? "font-semibold text-positive" : "font-semibold text-negative"}>
+    <span
+      className={
+        isGain ? "font-semibold text-positive" : "font-semibold text-negative"
+      }
+    >
       {isGain ? "+" : ""}
       {formatMoney(value)}
     </span>
   );
 }
 
-function SummaryCard({ label, value, tone }: { label: string; value: string; tone?: "gain" | "loss" }) {
-  const toneClass = tone === "gain" ? "text-positive" : tone === "loss" ? "text-negative" : "text-ink";
+function SummaryCard({
+  label,
+  value,
+  tone,
+}: {
+  label: string;
+  value: string;
+  tone?: "gain" | "loss";
+}) {
+  const toneClass =
+    tone === "gain"
+      ? "text-positive"
+      : tone === "loss"
+        ? "text-negative"
+        : "text-ink";
 
   return (
     <div className="rounded-lg border border-line bg-white p-4 shadow-panel">
-      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
+      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+        {label}
+      </p>
       <p className={`mt-2 text-xl font-bold ${toneClass}`}>{value}</p>
     </div>
   );
@@ -65,8 +88,12 @@ function SectorSummaryTable({ sectors }: { sectors: SectorSummary[] }) {
             {sectors.map((sector) => (
               <tr key={sector.sector} className="border-t border-line">
                 <td className="px-4 py-3 font-medium">{sector.sector}</td>
-                <td className="px-4 py-3 text-right">{formatMoney(sector.totalInvestment)}</td>
-                <td className="px-4 py-3 text-right">{formatMoney(sector.totalPresentValue)}</td>
+                <td className="px-4 py-3 text-right">
+                  {formatMoney(sector.totalInvestment)}
+                </td>
+                <td className="px-4 py-3 text-right">
+                  {formatMoney(sector.totalPresentValue)}
+                </td>
                 <td className="px-4 py-3 text-right">
                   <GainLoss value={sector.gainLoss} />
                 </td>
@@ -108,23 +135,38 @@ function PortfolioTable({ rows }: { rows: PortfolioRow[] }) {
           </thead>
           <tbody>
             {rows.map((row) => (
-              <tr key={row.id} className="border-t border-line hover:bg-slate-50">
+              <tr
+                key={row.id}
+                className="border-t border-line hover:bg-slate-50"
+              >
                 <td className="px-4 py-3">
                   <div className="font-semibold">{row.particulars}</div>
                   <div className="text-xs text-slate-500">{row.symbol}</div>
                 </td>
                 <td className="px-4 py-3">{row.sector}</td>
-                <td className="px-4 py-3 text-right">{formatMoney(row.purchasePrice)}</td>
+                <td className="px-4 py-3 text-right">
+                  {formatMoney(row.purchasePrice)}
+                </td>
                 <td className="px-4 py-3 text-right">{row.quantity}</td>
-                <td className="px-4 py-3 text-right">{formatMoney(row.investment)}</td>
-                <td className="px-4 py-3 text-right">{formatNumber(row.portfolioPercent)}%</td>
+                <td className="px-4 py-3 text-right">
+                  {formatMoney(row.investment)}
+                </td>
+                <td className="px-4 py-3 text-right">
+                  {formatNumber(row.portfolioPercent)}%
+                </td>
                 <td className="px-4 py-3">{row.exchange}</td>
-                <td className="px-4 py-3 text-right font-semibold">{formatMoney(row.cmp)}</td>
-                <td className="px-4 py-3 text-right">{formatMoney(row.presentValue)}</td>
+                <td className="px-4 py-3 text-right font-semibold">
+                  {formatMoney(row.cmp)}
+                </td>
+                <td className="px-4 py-3 text-right">
+                  {formatMoney(row.presentValue)}
+                </td>
                 <td className="px-4 py-3 text-right">
                   <GainLoss value={row.gainLoss} />
                 </td>
-                <td className="px-4 py-3 text-right">{formatNumber(row.peRatio)}</td>
+                <td className="px-4 py-3 text-right">
+                  {formatNumber(row.peRatio)}
+                </td>
                 <td className="px-4 py-3">{row.latestEarnings}</td>
               </tr>
             ))}
@@ -141,12 +183,20 @@ export function PortfolioDashboard() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [lastRefresh, setLastRefresh] = useState<Date | null>(null);
 
-  async function loadPortfolio() {
+  async function loadPortfolio(forceFresh: boolean = false) {
     setIsRefreshing(true);
     setError("");
 
     try {
-      const response = await fetch("/api/portfolio", { cache: "no-store" });
+      // Add timestamp to force fresh request and bypass browser cache
+      const timestamp = new Date().getTime();
+      const url = `/api/portfolio?t=${timestamp}${forceFresh ? "&forceFresh=true" : ""}`;
+      const response = await fetch(url, {
+        cache: "no-store",
+        headers: {
+          "Cache-Control": "no-cache, no-store, must-revalidate",
+        },
+      });
 
       if (!response.ok) {
         throw new Error("Portfolio API returned an error");
@@ -156,7 +206,11 @@ export function PortfolioDashboard() {
       setPortfolio(data);
       setLastRefresh(new Date(data.updatedAt));
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Something went wrong");
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : "Something went wrong",
+      );
     } finally {
       setIsRefreshing(false);
     }
@@ -182,8 +236,12 @@ export function PortfolioDashboard() {
       <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
         <header className="flex flex-col gap-4 border-b border-line pb-5 md:flex-row md:items-end md:justify-between">
           <div>
-            <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">Dynamic Portfolio</p>
-            <h1 className="mt-1 text-3xl font-bold text-ink">Portfolio Dashboard</h1>
+            <p className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+              Dynamic Portfolio
+            </p>
+            <h1 className="mt-1 text-3xl font-bold text-ink">
+              Portfolio Dashboard
+            </h1>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <span className="rounded-full border border-line bg-white px-3 py-2 text-sm text-slate-600">
@@ -192,7 +250,7 @@ export function PortfolioDashboard() {
             <button
               className="rounded-md bg-ink px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-60"
               disabled={isRefreshing}
-              onClick={loadPortfolio}
+              onClick={() => loadPortfolio(true)}
               type="button"
             >
               {isRefreshing ? "Refreshing" : "Refresh"}
@@ -209,12 +267,24 @@ export function PortfolioDashboard() {
         {portfolio ? (
           <>
             <section className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <SummaryCard label="Investment" value={formatMoney(portfolio.totals.totalInvestment)} />
-              <SummaryCard label="Present Value" value={formatMoney(portfolio.totals.totalPresentValue)} />
-              <SummaryCard label="Total Gain/Loss" value={formatMoney(portfolio.totals.gainLoss)} tone={gainTone} />
+              <SummaryCard
+                label="Investment"
+                value={formatMoney(portfolio.totals.totalInvestment)}
+              />
+              <SummaryCard
+                label="Present Value"
+                value={formatMoney(portfolio.totals.totalPresentValue)}
+              />
+              <SummaryCard
+                label="Total Gain/Loss"
+                value={formatMoney(portfolio.totals.gainLoss)}
+                tone={gainTone}
+              />
               <SummaryCard
                 label="Last Updated"
-                value={lastRefresh ? lastRefresh.toLocaleTimeString("en-IN") : "-"}
+                value={
+                  lastRefresh ? lastRefresh.toLocaleTimeString("en-IN") : "-"
+                }
               />
             </section>
 
@@ -222,8 +292,11 @@ export function PortfolioDashboard() {
             <SectorSummaryTable sectors={portfolio.sectors} />
 
             <footer className="mt-6 rounded-lg border border-line bg-white p-4 text-sm text-slate-600">
-              Data source: {portfolio.source}. Yahoo CMP and Google Finance fundamentals are fetched server-side with
-              a 60-second cache. Partial/mock status means one or more providers failed and fallback values were used.
+              Data source: {portfolio.source}. CMP updates every 15 seconds with
+              5-second server cache for live data. Yahoo CMP and Google Finance
+              fundamentals are fetched server-side. Click "Refresh" button to
+              force fresh data bypass. Partial/mock status means one or more
+              providers failed and fallback values were used.
             </footer>
           </>
         ) : (

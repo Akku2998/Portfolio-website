@@ -11,9 +11,10 @@ type GoogleFinanceData = {
   latestEarnings?: string;
 };
 
-const cacheTtlMs = 60_000;
+// Reduced to 5 seconds for live data updates (frontend refreshes every 15 seconds)
+const cacheTtlMs = 5_000;
 const yahooFinance = new YahooFinance({
-  suppressNotices: ["yahooSurvey"]
+  suppressNotices: ["yahooSurvey"],
 });
 let quoteCache: CachedQuotes | null = null;
 
@@ -22,38 +23,38 @@ const fallbackQuotes: Record<string, Omit<MarketQuote, "updatedAt">> = {
     cmp: 1714.4,
     peRatio: 19.8,
     latestEarnings: "Q4 FY25 EPS 23.1",
-    source: "mock"
+    source: "mock",
   },
   "ICICIBANK.NS": {
     cmp: 1142.25,
     peRatio: 18.5,
     latestEarnings: "Q4 FY25 EPS 19.4",
-    source: "mock"
+    source: "mock",
   },
   "TCS.NS": {
     cmp: 3920.8,
     peRatio: 30.2,
     latestEarnings: "Q4 FY25 EPS 34.6",
-    source: "mock"
+    source: "mock",
   },
   "INFY.NS": {
     cmp: 1468.15,
     peRatio: 24.7,
     latestEarnings: "Q4 FY25 EPS 16.9",
-    source: "mock"
+    source: "mock",
   },
   "RELIANCE.NS": {
     cmp: 2864.5,
     peRatio: 28.4,
     latestEarnings: "Q4 FY25 EPS 29.8",
-    source: "mock"
+    source: "mock",
   },
   "ASIANPAINT.NS": {
     cmp: 2988.6,
     peRatio: 52.3,
     latestEarnings: "Q4 FY25 EPS 22.5",
-    source: "mock"
-  }
+    source: "mock",
+  },
 };
 
 function htmlToText(html: string) {
@@ -71,7 +72,9 @@ function htmlToText(html: string) {
 }
 
 function readNextLine(lines: string[], label: string) {
-  const index = lines.findIndex((line) => line.toLowerCase() === label.toLowerCase());
+  const index = lines.findIndex(
+    (line) => line.toLowerCase() === label.toLowerCase(),
+  );
   return index >= 0 ? lines[index + 1] : undefined;
 }
 
@@ -85,7 +88,9 @@ function parseNumber(value: string | undefined) {
 }
 
 function parseLatestEarnings(lines: string[]) {
-  const earningsPerShareIndex = lines.findIndex((line) => line.toLowerCase() === "earnings per share");
+  const earningsPerShareIndex = lines.findIndex(
+    (line) => line.toLowerCase() === "earnings per share",
+  );
   const earningsPerShareValues: string[] = [];
 
   if (earningsPerShareIndex >= 0) {
@@ -105,12 +110,19 @@ function parseLatestEarnings(lines: string[]) {
   }
 
   const fiscalPeriod = readNextLine(lines, "Fiscal period");
-  const epsEstimateLabelIndex = lines.findIndex((line) => line.startsWith("EPS / Est."));
+  const epsEstimateLabelIndex = lines.findIndex((line) =>
+    line.startsWith("EPS / Est."),
+  );
 
   if (epsEstimateLabelIndex >= 0) {
     const epsEstimate = lines[epsEstimateLabelIndex + 1];
-    const hasEstimate = epsEstimate && epsEstimate.replace(/\s/g, "") !== "-" && epsEstimate.trim() !== "- / -";
-    return [fiscalPeriod, hasEstimate ? `EPS / Est. ${epsEstimate}` : undefined].filter(Boolean).join(" - ");
+    const hasEstimate =
+      epsEstimate &&
+      epsEstimate.replace(/\s/g, "") !== "-" &&
+      epsEstimate.trim() !== "- / -";
+    return [fiscalPeriod, hasEstimate ? `EPS / Est. ${epsEstimate}` : undefined]
+      .filter(Boolean)
+      .join(" - ");
   }
 
   const eps = readNextLine(lines, "EPS");
@@ -119,18 +131,20 @@ function parseLatestEarnings(lines: string[]) {
 
 async function fetchYahooCmp(symbol: string) {
   const quote = await yahooFinance.quote(symbol);
-  return typeof quote.regularMarketPrice === "number" ? quote.regularMarketPrice : undefined;
+  return typeof quote.regularMarketPrice === "number"
+    ? quote.regularMarketPrice
+    : undefined;
 }
 
-async function fetchGoogleFinanceData(googleFinanceSymbol: string): Promise<GoogleFinanceData> {
+async function fetchGoogleFinanceData(
+  googleFinanceSymbol: string,
+): Promise<GoogleFinanceData> {
   const url = `https://www.google.com/finance/quote/${encodeURIComponent(googleFinanceSymbol)}?hl=en`;
   const response = await fetch(url, {
     headers: {
-      "User-Agent": "Mozilla/5.0 PortfolioDashboard/1.0"
+      "User-Agent": "Mozilla/5.0 PortfolioDashboard/1.0",
     },
-    next: {
-      revalidate: cacheTtlMs / 1000
-    }
+    cache: "no-store",
   });
 
   if (!response.ok) {
@@ -138,56 +152,75 @@ async function fetchGoogleFinanceData(googleFinanceSymbol: string): Promise<Goog
   }
 
   const text = htmlToText(await response.text());
-  const lines = text.split("\n").map((line) => line.trim()).filter(Boolean);
+  const lines = text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
   const peRatio = parseNumber(readNextLine(lines, "P/E ratio"));
   const latestEarnings = parseLatestEarnings(lines);
 
   return {
     peRatio,
-    latestEarnings
+    latestEarnings,
   };
 }
 
-async function getLiveQuote(holding: Holding, updatedAt: string): Promise<MarketQuote> {
+async function getLiveQuote(
+  holding: Holding,
+  updatedAt: string,
+): Promise<MarketQuote> {
   const fallback = fallbackQuotes[holding.symbol];
 
   const [cmpResult, googleResult] = await Promise.allSettled([
     fetchYahooCmp(holding.symbol),
-    fetchGoogleFinanceData(holding.googleFinanceSymbol)
+    fetchGoogleFinanceData(holding.googleFinanceSymbol),
   ]);
 
-  const cmp = cmpResult.status === "fulfilled" && typeof cmpResult.value === "number" ? cmpResult.value : fallback.cmp;
-  const googleData = googleResult.status === "fulfilled" ? googleResult.value : {};
+  const cmp =
+    cmpResult.status === "fulfilled" && typeof cmpResult.value === "number"
+      ? cmpResult.value
+      : fallback.cmp;
+  const googleData =
+    googleResult.status === "fulfilled" ? googleResult.value : {};
   const peRatio = googleData.peRatio ?? fallback.peRatio;
   const latestEarnings = googleData.latestEarnings ?? fallback.latestEarnings;
-  const isLive = cmpResult.status === "fulfilled" && googleResult.status === "fulfilled";
-  const isMock = cmpResult.status === "rejected" && googleResult.status === "rejected";
+  const isLive =
+    cmpResult.status === "fulfilled" && googleResult.status === "fulfilled";
+  const isMock =
+    cmpResult.status === "rejected" && googleResult.status === "rejected";
 
   return {
     cmp: Number(cmp.toFixed(2)),
     peRatio,
     latestEarnings,
     source: isLive ? "live" : isMock ? "mock" : "partial",
-    updatedAt
+    updatedAt,
   };
 }
 
-export async function getMarketQuotes(holdings: Holding[]) {
+export async function getMarketQuotes(
+  holdings: Holding[],
+  forceFresh: boolean = false,
+) {
   const now = Date.now();
 
-  if (quoteCache && quoteCache.expiresAt > now) {
+  // Skip cache if forceFresh is true (for manual refresh)
+  if (!forceFresh && quoteCache && quoteCache.expiresAt > now) {
     return quoteCache.quotes;
   }
 
   const updatedAt = new Date(now).toISOString();
   const quoteEntries = await Promise.all(
-    holdings.map(async (holding) => [holding.symbol, await getLiveQuote(holding, updatedAt)] as const)
+    holdings.map(
+      async (holding) =>
+        [holding.symbol, await getLiveQuote(holding, updatedAt)] as const,
+    ),
   );
   const quotes = Object.fromEntries(quoteEntries);
 
   quoteCache = {
     expiresAt: now + cacheTtlMs,
-    quotes
+    quotes,
   };
 
   return quotes;
